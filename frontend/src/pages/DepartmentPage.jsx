@@ -83,7 +83,7 @@ export default function DepartmentPage({
                 className="bg-[color:var(--thermo)] font-mono text-xs font-bold uppercase tracking-mono text-[#07080C] hover:opacity-90"
               >
                 <Link to="/fitting-room">
-                  <Sparkles className="mr-2 h-4 w-4" /> Try On in 3D &amp; Chakra Studio
+                  <Sparkles className="mr-2 h-4 w-4" /> Open 3D Try-On Studio
                 </Link>
               </Button>
               <Button

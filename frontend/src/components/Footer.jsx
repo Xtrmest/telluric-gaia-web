@@ -77,7 +77,7 @@ export const Footer = () => {
               <span className="ml-1.5 font-mono text-[9px] text-slate-500">// APPAREL LABS INC.</span>
             </div>
             <p className="mt-3 max-w-sm text-sm text-slate-400">
-              Luxury organic bamboo &amp; raw hemp clothing for Men and Women. Clean architectural basics, sensual intimates &amp; lingerie, unbranded workout gear, and custom 3-color chakra studio wear.
+              Luxury organic bamboo &amp; raw hemp clothing for Men and Women. Clean architectural basics, sensual intimates &amp; lingerie, unbranded workout gear, and our 360° 3D Virtual Try-On Studio.
             </p>
             <div className="mt-4 flex items-center gap-2 font-mono text-[10px] uppercase tracking-mono text-emerald-400">
               <ShieldCheck className="h-4 w-4" /> 100% Bamboo &amp; Hemp · Four-Season Wardrobe
@@ -98,7 +98,7 @@ export const Footer = () => {
           <div>
             <h4 className="font-mono text-[10px] uppercase tracking-mono text-slate-500">Experience</h4>
             <ul className="mt-4 space-y-2.5 text-sm text-slate-400">
-              <li><Link to="/fitting-room" className="hover:text-[color:var(--thermo)]">3D &amp; Lotus Chakra Try-On</Link></li>
+              <li><Link to="/fitting-room" className="hover:text-[color:var(--thermo)]">3D Virtual Try-On Studio</Link></li>
               <li><Link to="/catalog" className="hover:text-[color:var(--thermo)]">Full Catalog</Link></li>
               <li><Link to="/checkout" className="hover:text-[color:var(--thermo)]">Checkout</Link></li>
               <li><Link to="/about" className="hover:text-[color:var(--thermo)]">Eco Review &amp; Meaning</Link></li>
@@ -110,7 +110,7 @@ export const Footer = () => {
             <ul className="mt-4 space-y-2.5 text-sm text-slate-400">
               <li>concierge@telluricgaia.com</li>
               <li>Complimentary Eco-Shipping</li>
-              <li>3-Color Botanical Ink Studio</li>
+              <li>360° 3D Virtual Try-On Studio</li>
             </ul>
           </div>
         </div>

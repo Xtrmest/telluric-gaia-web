@@ -75,7 +75,7 @@ const REVIEWS = [
   },
   {
     quote:
-      "I customized my hemp sweater in the Lotus Chakra studio with 3 botanical ink colors and previewed it on my 3D photo before ordering.",
+      "I spun the hemp sweater 360 degrees on the 3D avatar and checked the fit map before trying it on my own photo in the VTON studio.",
     author: "Marcus T. · Verified Buyer",
     item: "Men's Heavyweight Hemp & Bamboo Tee",
   },
@@ -116,7 +116,7 @@ export default function Home() {
                 <span style={{ color: accent }}>Elevated for Every Season.</span>
               </h1>
               <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-300">
-                Architectural basics for Men and Women, sensual bamboo-lace lingerie, and zero-logo activewear — crafted from regenerative hemp and organic bamboo silk. Experience our interactive <strong>3D &amp; Lotus 7-Chakra Try-On Studio</strong>.
+                Architectural basics for Men and Women, sensual bamboo-lace lingerie, and zero-logo activewear — crafted from regenerative hemp and organic bamboo silk. Experience our interactive <strong>360° 3D Garment Rendering &amp; VTON Try-On Studio</strong>.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -153,7 +153,7 @@ export default function Home() {
                 {[
                   ["100%", "Bamboo & Raw Hemp"],
                   ["4 Seasons", "Spring · Summer · Autumn · Winter"],
-                  ["Max 3 Inks", "Chakra Customizer Studio"],
+                  ["360° 3D", "Live Avatar & VTON Studio"],
                 ].map(([n, l]) => (
                   <div key={l}>
                     <div className="font-display text-xl font-extrabold sm:text-2xl" style={{ color: accent }}>
@@ -300,19 +300,19 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ==================== LOTUS CHAKRA & 3D VIRTUAL TRY-ON BANNER ==================== */}
+      {/* ==================== 360° 3D GARMENT RENDERING & VTON STUDIO BANNER ==================== */}
       <section className="border-b border-[#1E2330] bg-gradient-to-r from-[#0B0E17] via-[#111625] to-[#0B0E17] py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12">
           <div className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-[#2A3245] bg-[#07080C]/90 p-8 lg:grid-cols-12 lg:p-12">
             <div className="lg:col-span-7">
               <span className="font-mono text-[11px] uppercase tracking-mono text-[color:var(--thermo)]">
-                // Interactive Customizer &amp; 3D Photo Try-On
+                // Real-Time WebGL 3D &amp; 4-Stage VTON Architecture
               </span>
               <h2 className="mt-3 font-display text-3xl font-extrabold uppercase tracking-tight sm:text-4xl">
-                Lotus Position 7-Chakra Studio &amp; 3-Color Ink Lab
+                360° 3D Garment Rendering &amp; Virtual Try-On Studio
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-                Preview every garment on a serene figure in the <strong>Lotus Position</strong> alongside all <strong>7 Chakra Symbols</strong>, or upload your own <strong>3D Picture</strong> to see how each outfit looks on you. Add custom designs with up to <strong>3 pure botanical ink colors</strong> — and watch each chakra illuminate with its corresponding sacred color as it fills.
+                Rotate, zoom, and inspect draped 3D Bamboo &amp; Hemp silhouettes on an anatomical avatar with <strong>Top + Bottom layering</strong>, PBR weave textures, and <strong>Fit Tension Heatmaps</strong> — or use our <strong>Try on you</strong> Photo VTON pipeline compatible with self-hosted <strong>OpenTryOn / IDM-VTON / FASHN</strong> and <strong>Gemini AI HD</strong>.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button
@@ -320,7 +320,7 @@ export default function Home() {
                   className="bg-[color:var(--thermo)] px-6 py-6 font-mono text-xs font-bold uppercase tracking-mono text-[#07080C]"
                 >
                   <Link to="/fitting-room">
-                    <Sparkles className="mr-2 h-4 w-4" /> Enter Lotus &amp; 3D Try-On Studio
+                    <Sparkles className="mr-2 h-4 w-4" /> Launch 3D Try-On Studio
                   </Link>
                 </Button>
                 <Button
@@ -335,30 +335,25 @@ export default function Home() {
               </div>
             </div>
 
-            {/* 7 Chakra Color Spectrum Preview */}
-            <div className="flex flex-col items-center justify-center gap-3 lg:col-span-5">
-              <div className="flex items-center gap-2.5">
-                {[
-                  ["#EF4444", "Root"],
-                  ["#F97316", "Sacral"],
-                  ["#EAB308", "Solar"],
-                  ["#10B981", "Heart"],
-                  ["#06B6D4", "Throat"],
-                  ["#6366F1", "Third Eye"],
-                  ["#A855F7", "Crown"],
-                ].map(([hex, label]) => (
-                  <div key={label} className="flex flex-col items-center gap-1.5">
-                    <span
-                      className="h-9 w-9 rounded-full border border-white/30 shadow-lg"
-                      style={{ backgroundColor: hex, boxShadow: `0 0 16px ${hex}70` }}
-                    />
-                    <span className="font-mono text-[8px] uppercase text-slate-400">{label}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-2 text-center font-mono text-[10px] uppercase tracking-mono text-slate-400">
-                7 Chakras Illuminate as Your Custom Garment Aligns
-              </p>
+            {/* 4-Stage VTON Pipeline Cards */}
+            <div className="grid grid-cols-2 gap-3 lg:col-span-5">
+              {[
+                ["01", "Pose & Segmentation", "Body keypoints & garment zone"],
+                ["02", "Garment Mapping", "Normalized silhouettes & PBR weave"],
+                ["03", "3D / VTON Engine", "WebGL 3D, OpenTryOn, IDM-VTON"],
+                ["04", "Blend & Export", "Before/After & PNG snapshot"],
+              ].map(([num, title, desc]) => (
+                <div
+                  key={num}
+                  className="rounded-xl border border-[#1E2330] bg-[#0F1117] p-4"
+                >
+                  <span className="font-mono text-[10px] font-bold text-[#00F2FE]">
+                    STAGE {num}
+                  </span>
+                  <div className="mt-1 text-xs font-bold uppercase text-white">{title}</div>
+                  <p className="mt-1 text-[10.5px] leading-snug text-slate-400">{desc}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>

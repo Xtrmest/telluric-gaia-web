@@ -20,7 +20,7 @@ const NAV = [
   { label: "Intimates & Lingerie", to: "/intimates" },
   { label: "Activewear", to: "/activewear" },
   { label: "Seasons", to: "/seasons" },
-  { label: "3D & Chakra Try-On", to: "/fitting-room" },
+  { label: "3D Try-On Studio", to: "/fitting-room" },
   { label: "All Catalog", to: "/catalog" },
 ];
 

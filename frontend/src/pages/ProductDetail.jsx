@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Leaf, ArrowLeft, Check, Loader2, ShoppingBag, Heart, Sparkles, Camera } from "lucide-react";
+import { Leaf, ArrowLeft, Check, Loader2, ShoppingBag, Heart, Box, Camera } from "lucide-react";
 import { api } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
@@ -181,11 +181,11 @@ export default function ProductDetail() {
             <Button
               asChild
               variant="outline"
-              data-testid="lotus-studio-btn"
+              data-testid="3d-studio-btn"
               className="w-full rounded-full border-[#2A3245] bg-transparent py-5 font-mono text-[10px] font-bold uppercase tracking-mono text-slate-200 hover:border-[color:var(--thermo)] hover:text-[color:var(--thermo)]"
             >
               <Link to={`/fitting-room?product=${product.id}`}>
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Lotus 7-Chakra
+                <Box className="mr-1.5 h-3.5 w-3.5" /> 3D Studio View
               </Link>
             </Button>
           </div>

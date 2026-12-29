@@ -54,7 +54,7 @@ export function computeFitMetrics(selectedSize = "M", modelSizeLabel = "M") {
 }
 
 /**
- * Estimates body landmarks from a user-uploaded portrait/full-body photo.
+ * Stage 1: Estimates body keypoints/landmarks from a user-uploaded photo.
  * Wrapped in try/catch so it degrades cleanly on tainted file:// canvases.
  */
 export function detectUserBodyLandmarks(img) {
@@ -140,7 +140,7 @@ export function detectUserBodyLandmarks(img) {
 
     const spanAt = (yNorm) => {
       const py = dy + yNorm * dh;
-      if (py < 2 || py >= ch - 2) return 0.30;
+      if (py < 2 || py >= ch - 2) return 0.3;
       let l = cw;
       let r = -1;
       for (let x = 8; x < cw - 8; x += 2) {
@@ -149,12 +149,12 @@ export function detectUserBodyLandmarks(img) {
           if (x > r) r = x;
         }
       }
-      if (r < l) return 0.30;
-      return Math.max(0.20, Math.min(0.45, (r - l) / dw));
+      if (r < l) return 0.3;
+      return Math.max(0.2, Math.min(0.45, (r - l) / dw));
     };
 
     const shoulderY = effTop + bodySpan * 0.194;
-    const shoulderWidth = Math.max(0.26, Math.min(0.40, spanAt(shoulderY + 0.025) * 0.96));
+    const shoulderWidth = Math.max(0.26, Math.min(0.4, spanAt(shoulderY + 0.025) * 0.96));
 
     return {
       centerX,
@@ -184,7 +184,7 @@ export function detectUserBodyLandmarks(img) {
   }
 }
 
-function resolveGarmentArchetype(product) {
+export function resolveGarmentArchetype(product) {
   const id = (product?.id || "").toLowerCase();
   const cat = (product?.category || "").toLowerCase();
   const sub = (product?.subcategory || "").toLowerCase();
@@ -265,7 +265,6 @@ function paintFabric(ctx, bounds, archetype, swatch, alpha = 1.0) {
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Base horizontal 3D cylindrical studio lighting gradient
   const grad = ctx.createLinearGradient(x, y, x + w, y);
   if (archetype === "lingerie-slip") {
     grad.addColorStop(0, swatch.dark);
@@ -284,7 +283,6 @@ function paintFabric(ctx, bounds, archetype, swatch, alpha = 1.0) {
   ctx.fillStyle = grad;
   ctx.fillRect(x - 16, y - 16, w + 32, h + 32);
 
-  // Subtle vertical studio ambient falloff
   const vg = ctx.createLinearGradient(x, y, x, y + h);
   vg.addColorStop(0, "rgba(255,255,255,0.07)");
   vg.addColorStop(0.32, "rgba(255,255,255,0)");
@@ -292,14 +290,12 @@ function paintFabric(ctx, bounds, archetype, swatch, alpha = 1.0) {
   ctx.fillStyle = vg;
   ctx.fillRect(x - 16, y - 16, w + 32, h + 32);
 
-  // Procedural fabric micro-weave
   const pattern = createWeavePattern(ctx, archetype);
   if (pattern) {
     ctx.fillStyle = pattern;
     ctx.fillRect(x - 16, y - 16, w + 32, h + 32);
   }
 
-  // Soft natural feathered torso drape shadows (NO harsh lines!)
   const leftShadow = ctx.createLinearGradient(x + w * 0.12, 0, x + w * 0.34, 0);
   leftShadow.addColorStop(0, "rgba(0,0,0,0.22)");
   leftShadow.addColorStop(0.5, "rgba(0,0,0,0.06)");
@@ -314,13 +310,12 @@ function paintFabric(ctx, bounds, archetype, swatch, alpha = 1.0) {
   ctx.fillStyle = rightShadow;
   ctx.fillRect(x + w * 0.66, y + h * 0.18, w * 0.22, h * 0.88);
 
-  // Soft chest highlight glow
   const hl = ctx.createRadialGradient(
     x + w * 0.5,
     y + h * 0.28,
     w * 0.04,
     x + w * 0.5,
-    y + h * 0.30,
+    y + h * 0.3,
     w * 0.42
   );
   hl.addColorStop(0, "rgba(255,255,255,0.11)");
@@ -331,108 +326,88 @@ function paintFabric(ctx, bounds, archetype, swatch, alpha = 1.0) {
   ctx.restore();
 }
 
-function drawCustomMotifOnGarment(ctx, cx, cy, scale, motif, inks, customText) {
-  if (!motif || motif === "none") return;
-  const c1 = inks?.[0]?.hex || "#00F2FE";
-  const c2 = inks?.[1]?.hex || c1;
-  const c3 = inks?.[2]?.hex || c2;
+/**
+ * Draws MediaPipe / OpenPose-style Stage 1 Human Pose & Garment Segmentation overlay.
+ */
+export function drawPoseKeypointsOverlay(ctx, lm, rect) {
+  const { dx, dy, dw, dh } = rect;
+  const pt = (xN, yN) => [dx + xN * dw, dy + yN * dh];
+
+  const cx = lm.centerX;
+  const head = pt(cx, lm.headTopY + (lm.neckY - lm.headTopY) * 0.45);
+  const neck = pt(cx, lm.neckY);
+  const lSh = pt(cx - lm.shoulderWidth * 0.45, lm.shoulderY);
+  const rSh = pt(cx + lm.shoulderWidth * 0.45, lm.shoulderY);
+  const lEl = pt(cx - lm.armSpanWidth * 0.46, (lm.chestY + lm.waistY) * 0.5);
+  const rEl = pt(cx + lm.armSpanWidth * 0.46, (lm.chestY + lm.waistY) * 0.5);
+  const lWr = pt(cx - lm.armSpanWidth * 0.45, lm.wristY);
+  const rWr = pt(cx + lm.armSpanWidth * 0.45, lm.wristY);
+  const chest = pt(cx, lm.chestY);
+  const waist = pt(cx, lm.waistY);
+  const lHip = pt(cx - lm.hipWidth * 0.34, lm.hipY);
+  const rHip = pt(cx + lm.hipWidth * 0.34, lm.hipY);
+  const lKnee = pt(cx - lm.ankleWidth * 0.32, lm.kneeY);
+  const rKnee = pt(cx + lm.ankleWidth * 0.32, lm.kneeY);
+  const lAnk = pt(cx - lm.ankleWidth * 0.32, lm.ankleY);
+  const rAnk = pt(cx + lm.ankleWidth * 0.32, lm.ankleY);
 
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(scale, scale);
 
-  if (motif === "lotus") {
-    ctx.strokeStyle = c1;
-    ctx.lineWidth = 2.2;
+  // Garment segmentation bounding box (dashed DensePose zone)
+  const bx = dx + (cx - lm.armSpanWidth * 0.52) * dw;
+  const by = dy + (lm.neckY - 0.025) * dh;
+  const bw = lm.armSpanWidth * 1.04 * dw;
+  const bh = (lm.hipY - lm.neckY + 0.08) * dh;
+  ctx.strokeStyle = "rgba(0, 242, 254, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(7, 8, 12, 0.85)";
+  ctx.fillRect(bx, by + bh + 4, 210, 18);
+  ctx.fillStyle = "rgba(0, 242, 254, 0.95)";
+  ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
+  ctx.fillText("STAGE 1 · POSE & SEGMENTATION", bx + 6, by + bh + 16);
+
+  // Skeleton bones
+  const bones = [
+    [head, neck],
+    [lSh, rSh],
+    [neck, chest],
+    [chest, waist],
+    [waist, lHip],
+    [waist, rHip],
+    [lHip, rHip],
+    [lSh, lEl],
+    [lEl, lWr],
+    [rSh, rEl],
+    [rEl, rWr],
+    [lHip, lKnee],
+    [lKnee, lAnk],
+    [rHip, rKnee],
+    [rKnee, rAnk],
+  ];
+  ctx.strokeStyle = "rgba(168, 199, 250, 0.88)";
+  ctx.lineWidth = 2.2;
+  bones.forEach(([a, b]) => {
     ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
     ctx.stroke();
+  });
 
-    ctx.fillStyle = c1 + "77";
+  // Keypoint nodes
+  const joints = [head, neck, lSh, rSh, lEl, rEl, lWr, rWr, chest, waist, lHip, rHip, lKnee, rKnee, lAnk, rAnk];
+  joints.forEach(([x, y]) => {
+    ctx.fillStyle = "#07080C";
     ctx.beginPath();
-    ctx.moveTo(0, -20);
-    ctx.bezierCurveTo(10, -8, 10, 7, 0, 18);
-    ctx.bezierCurveTo(-10, 7, -10, -8, 0, -20);
+    ctx.arc(x, y, 5.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = c2 + "88";
-    ctx.strokeStyle = c2;
+    ctx.fillStyle = "#00F2FE";
     ctx.beginPath();
-    ctx.moveTo(-18, -5);
-    ctx.bezierCurveTo(-7, -11, 4, -2, 16, 9);
-    ctx.bezierCurveTo(2, 13, -11, 7, -18, -5);
+    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = c3 + "88";
-    ctx.strokeStyle = c3;
-    ctx.beginPath();
-    ctx.moveTo(18, -5);
-    ctx.bezierCurveTo(7, -11, -4, -2, -16, 9);
-    ctx.bezierCurveTo(-2, 13, 11, 7, 18, -5);
-    ctx.fill();
-    ctx.stroke();
-  } else if (motif === "telluric" || motif === "waves") {
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = "round";
-    [
-      { y: -11, c: c1 },
-      { y: 0, c: c2 },
-      { y: 11, c: c3 },
-    ].forEach(({ y, c }) => {
-      ctx.strokeStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(-26, y);
-      ctx.quadraticCurveTo(-13, y - 9, 0, y);
-      ctx.quadraticCurveTo(13, y + 9, 26, y);
-      ctx.stroke();
-    });
-  } else if (motif === "gaia") {
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = c1;
-    ctx.beginPath();
-    ctx.moveTo(0, -22);
-    ctx.lineTo(20, 14);
-    ctx.lineTo(-20, 14);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.strokeStyle = c2;
-    ctx.beginPath();
-    ctx.moveTo(0, 22);
-    ctx.lineTo(20, -14);
-    ctx.lineTo(-20, -14);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = c3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (motif === "chakra-align") {
-    ctx.strokeStyle = c1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(0, 24);
-    ctx.stroke();
-    [
-      { y: -15, r: 4.8, c: c1 },
-      { y: 0, r: 6, c: c2 },
-      { y: 15, r: 4.8, c: c3 },
-    ].forEach(({ y, r, c }) => {
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(0, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-
-  if (customText && customText.trim()) {
-    ctx.fillStyle = c1;
-    ctx.font = "bold 9px ui-monospace, SFMono-Regular, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(customText.trim().slice(0, 18).toUpperCase(), 0, 40);
-  }
+  });
 
   ctx.restore();
 }
@@ -448,9 +423,7 @@ export function renderTryOnCanvas(
     colorName,
     adjustments = {},
     showBefore = false,
-    customMotif = "none",
-    customInks = [],
-    customText = "",
+    showPoseOverlay = false,
   }
 ) {
   if (!canvas || !image) return null;
@@ -462,7 +435,6 @@ export function renderTryOnCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Exact uniform studio backdrop matching generated model PNG corners (#25282F)
   ctx.fillStyle = "#25282F";
   ctx.fillRect(0, 0, W, H);
 
@@ -473,12 +445,14 @@ export function renderTryOnCanvas(
   const dy = (H - dh) / 2;
   ctx.drawImage(image, dx, dy, dw, dh);
 
+  const lm = landmarks || DEFAULT_USER_LANDMARKS;
+
   if (showBefore || !product) {
+    if (showPoseOverlay) drawPoseKeypointsOverlay(ctx, lm, { dx, dy, dw, dh });
     return { dx, dy, dw, dh };
   }
 
-  const lm = landmarks || DEFAULT_USER_LANDMARKS;
-  const { easeX, easeY } = computeFitMetrics(selectedSize, modelSizeLabel);
+  const { easeX } = computeFitMetrics(selectedSize, modelSizeLabel);
   const adjScale = adjustments.scale ?? 1;
   const adjWidth = adjustments.widthScale ?? 1;
   const adjX = (adjustments.offsetX ?? 0) * 1.4;
@@ -486,8 +460,6 @@ export function renderTryOnCanvas(
   const opacity = adjustments.opacity ?? 1.0;
 
   const ex = easeX * adjScale * adjWidth;
-  const ey = easeY * adjScale;
-
   const cx = dx + lm.centerX * dw + adjX;
   const neckY = dy + lm.neckY * dh + adjY;
   const neckHW = lm.neckWidth * dw * 0.54;
@@ -519,7 +491,6 @@ export function renderTryOnCanvas(
   const lctx = layer.getContext("2d");
 
   const drawPathAndShade = (buildPath, bounds, alpha = garmentAlpha, extraFn) => {
-    // Subtle grounding drop shadow onto model skin/pants
     lctx.save();
     lctx.shadowColor = "rgba(0,0,0,0.45)";
     lctx.shadowBlur = 10;
@@ -530,7 +501,6 @@ export function renderTryOnCanvas(
     lctx.fill();
     lctx.restore();
 
-    // Clipped opaque textured fabric layer
     lctx.save();
     lctx.beginPath();
     buildPath(lctx);
@@ -539,7 +509,6 @@ export function renderTryOnCanvas(
     if (extraFn) extraFn(lctx);
     lctx.restore();
 
-    // Crisp subtle seam outline
     lctx.save();
     lctx.beginPath();
     buildPath(lctx);
@@ -549,55 +518,34 @@ export function renderTryOnCanvas(
     lctx.restore();
   };
 
-  // ==================== ANATOMICALLY CALIBRATED SILHOUETTES ====================
   if (archetype === "tee") {
     const sleeveEndY = shY + (chY - shY) * 1.42;
     const hemY = hipY + (crotchY - hipY) * 0.24;
     const topY = neckY - 8;
-    const outerCapX = shHW * 1.12; // Fully covers deltoid shoulders
+    const outerCapX = shHW * 1.12;
     const armOuterX = Math.max(armHW * 1.03, outerCapX * 1.04);
     const armPitX = chHW * 1.08;
 
     drawPathAndShade(
       (c) => {
         c.moveTo(cx - neckHW, neckY - 4);
-        // Clean crew neckline scoop
         c.quadraticCurveTo(cx, neckY + 26, cx + neckHW, neckY - 4);
-        // Smooth shoulder slope hugging right deltoid cap (NO cold-shoulder gap!)
-        c.bezierCurveTo(
-          cx + shHW * 0.62,
-          neckY - 2,
-          cx + outerCapX * 0.96,
-          shY - 12,
-          cx + outerCapX,
-          shY + 12
-        );
-        // Right short sleeve falling naturally down upper arm
+        c.bezierCurveTo(cx + shHW * 0.62, neckY - 2, cx + outerCapX * 0.96, shY - 12, cx + outerCapX, shY + 12);
         c.quadraticCurveTo(cx + armOuterX, shY + 42, cx + armOuterX, sleeveEndY);
         c.quadraticCurveTo(cx + (armOuterX + armPitX) * 0.5, sleeveEndY + 7, cx + armPitX * 0.96, sleeveEndY + 2);
-        // Underarm to waist & straight-draped hip hem
         c.lineTo(cx + chHW * 1.05, chY + 22);
         c.quadraticCurveTo(cx + waHW * 1.12, waY, cx + hipHW * 1.04, hemY);
         c.quadraticCurveTo(cx, hemY + 10, cx - hipHW * 1.04, hemY);
         c.quadraticCurveTo(cx - waHW * 1.12, waY, cx - chHW * 1.05, chY + 22);
-        // Left short sleeve back up over shoulder cap
         c.lineTo(cx - armPitX * 0.96, sleeveEndY + 2);
         c.quadraticCurveTo(cx - (armOuterX + armPitX) * 0.5, sleeveEndY + 7, cx - armOuterX, sleeveEndY);
         c.quadraticCurveTo(cx - armOuterX, shY + 42, cx - outerCapX, shY + 12);
-        c.bezierCurveTo(
-          cx - outerCapX * 0.96,
-          shY - 12,
-          cx - shHW * 0.62,
-          neckY - 2,
-          cx - neckHW,
-          neckY - 4
-        );
+        c.bezierCurveTo(cx - outerCapX * 0.96, shY - 12, cx - shHW * 0.62, neckY - 2, cx - neckHW, neckY - 4);
         c.closePath();
       },
       { x: cx - armOuterX, y: topY, w: armOuterX * 2, h: hemY - topY },
       1.0,
       (c) => {
-        // Subtle armhole depth crease
         c.strokeStyle = "rgba(0,0,0,0.18)";
         c.lineWidth = 2.4;
         c.beginPath();
@@ -606,7 +554,6 @@ export function renderTryOnCanvas(
         c.moveTo(cx - shHW * 0.92, shY - 2);
         c.quadraticCurveTo(cx - chHW * 1.0, chY - 6, cx - chHW * 1.04, chY + 22);
         c.stroke();
-        // Ribbed crew collar band
         c.strokeStyle = swatch.dark;
         c.lineWidth = 9;
         c.beginPath();
@@ -619,7 +566,6 @@ export function renderTryOnCanvas(
         c.moveTo(cx - neckHW - 2, neckY + 2);
         c.quadraticCurveTo(cx, neckY + 32, cx + neckHW + 2, neckY + 2);
         c.stroke();
-        // Bottom hem double-needle stitch
         c.setLineDash([4, 3]);
         c.beginPath();
         c.moveTo(cx - hipHW, hemY - 6);
@@ -642,42 +588,22 @@ export function renderTryOnCanvas(
       (c) => {
         c.moveTo(cx - neckHW * 1.06, neckY - 6);
         c.quadraticCurveTo(cx, neckY + 26, cx + neckHW * 1.06, neckY - 6);
-        // Full smooth shoulder cap to long tapered knit sleeve
-        c.bezierCurveTo(
-          cx + shHW * 0.65,
-          neckY - 2,
-          cx + outerCapX * 0.98,
-          shY - 12,
-          cx + outerCapX,
-          shY + 14
-        );
+        c.bezierCurveTo(cx + shHW * 0.65, neckY - 2, cx + outerCapX * 0.98, shY - 12, cx + outerCapX, shY + 14);
         c.bezierCurveTo(cx + armOuterX, chY + 20, cx + armOuterX, waY + 10, cx + cuffOuterX, cuffY);
-        // Tapered ribbed wrist cuff
         c.quadraticCurveTo(cx + (cuffOuterX + cuffInnerX) * 0.5, cuffY + 5, cx + cuffInnerX, cuffY);
-        // Inner sleeve back up cleanly into armpit (seamless single knit path)
         c.quadraticCurveTo(cx + armInnerX * 1.02, waY - 4, cx + chHW * 1.06, chY + 26);
-        // Side torso down to ribbed waist hem
         c.quadraticCurveTo(cx + waHW * 1.14, waY, cx + hipHW * 1.06, hemY);
         c.quadraticCurveTo(cx, hemY + 12, cx - hipHW * 1.06, hemY);
         c.quadraticCurveTo(cx - waHW * 1.14, waY, cx - chHW * 1.06, chY + 26);
-        // Left sleeve down to cuff and back over left shoulder
         c.quadraticCurveTo(cx - armInnerX * 1.02, waY - 4, cx - cuffInnerX, cuffY);
         c.quadraticCurveTo(cx - (cuffOuterX + cuffInnerX) * 0.5, cuffY + 5, cx - cuffOuterX, cuffY);
         c.bezierCurveTo(cx - armOuterX, waY + 10, cx - armOuterX, chY + 20, cx - outerCapX, shY + 14);
-        c.bezierCurveTo(
-          cx - outerCapX * 0.98,
-          shY - 12,
-          cx - shHW * 0.65,
-          neckY - 2,
-          cx - neckHW * 1.06,
-          neckY - 6
-        );
+        c.bezierCurveTo(cx - outerCapX * 0.98, shY - 12, cx - shHW * 0.65, neckY - 2, cx - neckHW * 1.06, neckY - 6);
         c.closePath();
       },
       { x: cx - armOuterX, y: topY, w: armOuterX * 2, h: Math.max(hemY, cuffY) - topY },
       1.0,
       (c) => {
-        // Subtle knit armpit shading
         c.strokeStyle = "rgba(0,0,0,0.20)";
         c.lineWidth = 2.6;
         c.beginPath();
@@ -686,7 +612,6 @@ export function renderTryOnCanvas(
         c.moveTo(cx - shHW * 0.95, shY + 2);
         c.quadraticCurveTo(cx - chHW * 1.02, chY, cx - chHW * 1.06, chY + 26);
         c.stroke();
-        // Thick ribbed bottom waist hem
         c.fillStyle = "rgba(0,0,0,0.18)";
         c.fillRect(cx - hipHW * 1.12, hemY - 20, hipHW * 2.24, 28);
         c.strokeStyle = "rgba(255,255,255,0.14)";
@@ -697,11 +622,9 @@ export function renderTryOnCanvas(
           c.lineTo(rx, hemY + 8);
           c.stroke();
         }
-        // Thick ribbed cuffs
         c.fillStyle = "rgba(0,0,0,0.18)";
         c.fillRect(cx - cuffOuterX - 4, cuffY - 18, cuffOuterX - cuffInnerX + 10, 26);
         c.fillRect(cx + cuffInnerX - 6, cuffY - 18, cuffOuterX - cuffInnerX + 10, 26);
-        // Chunky ribbed collar
         c.strokeStyle = swatch.dark;
         c.lineWidth = 14;
         c.beginPath();
@@ -713,7 +636,7 @@ export function renderTryOnCanvas(
   } else if (archetype === "pants" || archetype === "active-leggings") {
     const isLegging = archetype === "active-leggings";
     const waistTop = isLegging ? waY + 12 : waY + 24;
-    const outerHemW = isLegging ? ankleHW * 0.90 : ankleHW * 1.06;
+    const outerHemW = isLegging ? ankleHW * 0.9 : ankleHW * 1.06;
     const innerGap = Math.max(6, dw * 0.02);
 
     drawPathAndShade(
@@ -863,7 +786,6 @@ export function renderTryOnCanvas(
       1.0
     );
   } else if (archetype === "lingerie-bodysuit") {
-    // Full-coverage shoulder straps & wide torso bodice so white tank never shows through sides
     const strapOut = shHW * 0.78;
     const strapIn = neckHW * 0.88;
     drawPathAndShade(
@@ -971,27 +893,65 @@ export function renderTryOnCanvas(
     );
   }
 
-  // Optional custom 3-ink botanical motif drawn cleanly on chest
-  if (
-    customMotif &&
-    customMotif !== "none" &&
-    (archetype === "tee" || archetype === "sweater" || archetype === "active-tank-bra")
-  ) {
-    drawCustomMotifOnGarment(
-      lctx,
-      cx,
-      chY + (waY - chY) * 0.34,
-      Math.max(0.75, (chHW * 2) / 150),
-      customMotif,
-      customInks,
-      customText
-    );
+  ctx.drawImage(layer, 0, 0);
+
+  if (showPoseOverlay) {
+    drawPoseKeypointsOverlay(ctx, lm, { dx, dy, dw, dh });
   }
 
-  ctx.drawImage(layer, 0, 0);
   return { dx, dy, dw, dh };
 }
 
+/**
+ * Stage 3 Option A: Self-Hosted OpenTryOn / ComfyUI-IDM-VTON / FASHN HTTP Endpoint.
+ */
+export async function generateCustomVtonTryOn({
+  endpointUrl,
+  apiToken,
+  personDataUrl,
+  product,
+  selectedSize = "M",
+  colorName,
+}) {
+  if (!endpointUrl || !endpointUrl.trim()) {
+    throw new Error("Configure your OpenTryOn / IDM-VTON / FASHN endpoint URL in Settings.");
+  }
+  const headers = { "Content-Type": "application/json" };
+  if (apiToken && apiToken.trim()) {
+    headers["Authorization"] = `Bearer ${apiToken.trim()}`;
+  }
+
+  const res = await fetch(endpointUrl.trim(), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      person_image: personDataUrl,
+      garment_image: product?.images?.[0] || "",
+      garment_description: `${product?.name} (${colorName || product?.color_palette}, ${product?.material})`,
+      category: product?.category || "tops",
+      size: selectedSize,
+      color: colorName || product?.color_palette,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`VTON endpoint returned HTTP ${res.status}. Check that your server is running and CORS is enabled.`);
+  }
+
+  const data = await res.json();
+  const out = data.image || data.result_url || data.output || data.data?.[0];
+  if (!out) {
+    throw new Error("Endpoint responded without an `image`, `result_url`, or `output` field.");
+  }
+  if (typeof out === "string" && (out.startsWith("data:") || out.startsWith("http"))) {
+    return out;
+  }
+  return `data:image/png;base64,${out}`;
+}
+
+/**
+ * Stage 3 Option B: Optional Gemini AI HD Virtual Try-On using user-provided API key.
+ */
 export async function generateGeminiTryOn({
   apiKey,
   personDataUrl,
@@ -1000,7 +960,7 @@ export async function generateGeminiTryOn({
   colorName,
 }) {
   if (!apiKey || !apiKey.trim()) {
-    throw new Error("Please add a Gemini API key in Studio Settings to enable AI HD Try-On.");
+    throw new Error("Please add a Gemini API key in Studio Settings to enable Gemini AI HD.");
   }
 
   const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(personDataUrl || "");

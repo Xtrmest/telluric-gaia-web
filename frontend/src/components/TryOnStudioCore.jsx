@@ -11,10 +11,10 @@ import {
   ShoppingBag,
   Settings,
   X,
-  Upload,
   RotateCcw,
   Loader2,
   Trash2,
+  Scan,
 } from "lucide-react";
 import { STUDIO_MODELS, TRYON_SWATCHES } from "../data/mockData";
 import {
@@ -22,6 +22,7 @@ import {
   detectUserBodyLandmarks,
   computeFitMetrics,
   generateGeminiTryOn,
+  generateCustomVtonTryOn,
   urlToDataUrl,
 } from "../lib/tryOnEngine";
 import { useTryOn } from "../context/TryOnContext";
@@ -30,9 +31,6 @@ import { useCart } from "../context/CartContext";
 export const TryOnStudioCore = ({
   embedded = false,
   onClose,
-  customMotif = "none",
-  customInks = [],
-  customText = "",
   productOverride = null,
 }) => {
   const {
@@ -54,8 +52,15 @@ export const TryOnStudioCore = ({
     adjustments,
     setAdjustments,
     resetAdjustments,
+    vtonBackend,
+    setVtonBackend,
+    openTryOnEndpoint,
+    openTryOnToken,
+    saveOpenTryOnConfig,
     geminiApiKey,
     saveGeminiApiKey,
+    showPoseOverlay,
+    setShowPoseOverlay,
     aiImageUrl,
     setAiImageUrl,
     aiLoading,
@@ -79,9 +84,10 @@ export const TryOnStudioCore = ({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [apiKeyDraft, setApiKeyDraft] = useState(geminiApiKey);
+  const [endpointDraft, setEndpointDraft] = useState(openTryOnEndpoint);
+  const [tokenDraft, setTokenDraft] = useState(openTryOnToken);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
 
-  // Order avatar thumbnails: active gender first, then opposite gender (matching screenshot carousel)
   const orderedModels = useMemo(() => {
     const isMen = product?.gender === "Men";
     const primary = STUDIO_MODELS.filter((m) => m.gender === (isMen ? "Men" : "Women"));
@@ -89,7 +95,6 @@ export const TryOnStudioCore = ({
     return [...primary, ...secondary];
   }, [product?.gender]);
 
-  // Load current person image (studio model or uploaded user photo)
   useEffect(() => {
     const src = sourceMode === "user" && userPhotoUrl ? userPhotoUrl : activeModel.image;
     let cancelled = false;
@@ -115,13 +120,11 @@ export const TryOnStudioCore = ({
     };
   }, [sourceMode, userPhotoUrl, activeModel.image, setUserLandmarks]);
 
-  // Trigger subtle neural-fit shimmer sweep on garment / size / color changes
   useEffect(() => {
     if (!loadedImage) return;
     setShimmerKey((k) => k + 1);
   }, [product?.id, selectedSize, selectedColor]);
 
-  // Paint composited canvas whenever any try-on parameter changes
   useEffect(() => {
     if (!canvasRef.current || !loadedImage) return;
     const lm = sourceMode === "user" ? userLandmarks : activeModel.landmarks;
@@ -134,9 +137,7 @@ export const TryOnStudioCore = ({
       colorName: selectedColor,
       adjustments,
       showBefore,
-      customMotif,
-      customInks,
-      customText,
+      showPoseOverlay,
     });
   }, [
     loadedImage,
@@ -148,12 +149,9 @@ export const TryOnStudioCore = ({
     selectedColor,
     adjustments,
     showBefore,
-    customMotif,
-    customInks,
-    customText,
+    showPoseOverlay,
   ]);
 
-  // Clean up webcam stream on unmount or close
   const stopCamera = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -206,8 +204,7 @@ export const TryOnStudioCore = ({
         ctx.translate(c.width, 0);
         ctx.scale(-1, 1);
         ctx.drawImage(v, 0, 0, c.width, c.height);
-        const dataUrl = c.toDataURL("image/jpeg", 0.92);
-        setUserPhoto(dataUrl);
+        setUserPhoto(c.toDataURL("image/jpeg", 0.92));
         stopCamera();
         toast.success("Photo captured! Fitting garment now.");
       }
@@ -234,7 +231,7 @@ export const TryOnStudioCore = ({
     if (aiImageUrl && !showBefore) {
       const a = document.createElement("a");
       a.href = aiImageUrl;
-      a.download = `telluric-gaia-tryon-${product?.id || "look"}.png`;
+      a.download = `telluric-gaia-vton-${product?.id || "look"}.png`;
       a.click();
       return;
     }
@@ -242,7 +239,7 @@ export const TryOnStudioCore = ({
     try {
       const a = document.createElement("a");
       a.href = canvasRef.current.toDataURL("image/png");
-      a.download = `telluric-gaia-tryon-${product?.id || "look"}.png`;
+      a.download = `telluric-gaia-vton-${product?.id || "look"}.png`;
       a.click();
       toast.success("Look saved as PNG!");
     } catch {
@@ -251,31 +248,43 @@ export const TryOnStudioCore = ({
   };
 
   const handleGenerateAI = async () => {
-    if (!geminiApiKey) {
-      setApiKeyDraft("");
+    if (!product) return;
+    if (vtonBackend === "browser") {
+      setApiKeyDraft(geminiApiKey);
+      setEndpointDraft(openTryOnEndpoint);
+      setTokenDraft(openTryOnToken);
       setPanelTab("settings");
-      toast.info("Enter your Gemini API key to generate photorealistic AI HD Try-On.");
+      toast.info("Select OpenTryOn / IDM-VTON Endpoint or Gemini API Key for neural diffusion VTON.");
       return;
     }
-    if (!product) return;
     setAiLoading(true);
     try {
       const personDataUrl =
         sourceMode === "user" && userPhotoUrl
           ? userPhotoUrl
           : await urlToDataUrl(activeModel.image);
-      const outUrl = await generateGeminiTryOn({
-        apiKey: geminiApiKey,
-        personDataUrl,
-        product,
-        selectedSize,
-        colorName: selectedColor,
-      });
+      const outUrl =
+        vtonBackend === "opentryon"
+          ? await generateCustomVtonTryOn({
+              endpointUrl: openTryOnEndpoint,
+              apiToken: openTryOnToken,
+              personDataUrl,
+              product,
+              selectedSize,
+              colorName: selectedColor,
+            })
+          : await generateGeminiTryOn({
+              apiKey: geminiApiKey,
+              personDataUrl,
+              product,
+              selectedSize,
+              colorName: selectedColor,
+            });
       setAiImageUrl(outUrl);
       setShowBefore(false);
-      toast.success("AI HD Try-On generated!");
+      toast.success("Neural VTON try-on generated!");
     } catch (err) {
-      toast.error(err.message || "AI generation failed. Keeping instant Studio Canvas.");
+      toast.error(err.message || "VTON generation failed. Keeping instant Studio Canvas.");
     } finally {
       setAiLoading(false);
     }
@@ -283,11 +292,7 @@ export const TryOnStudioCore = ({
 
   const handleAddToCart = () => {
     if (!product) return;
-    const label =
-      customMotif !== "none" && customInks.length > 0
-        ? `${selectedColor} + ${customMotif} (${customInks.map((i) => i.name).join(", ")})`
-        : selectedColor;
-    addItem(product, selectedSize, label, 1);
+    addItem(product, selectedSize, selectedColor, 1);
     toast.success(`${product.name} (${selectedSize}) added to cart`);
   };
 
@@ -303,7 +308,6 @@ export const TryOnStudioCore = ({
       }`}
       data-testid="tryon-studio-panel"
     >
-      {/* Hidden photo file input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -313,9 +317,9 @@ export const TryOnStudioCore = ({
         data-testid="tryon-file-input"
       />
 
-      {/* ==================== TOP HEADER BAR (Matches Screenshot) ==================== */}
+      {/* TOP HEADER BAR */}
       <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex min-w-0 items-center gap-2.5">
           {!embedded && onClose && (
             <button
               onClick={onClose}
@@ -328,7 +332,7 @@ export const TryOnStudioCore = ({
           )}
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-white">
-              {product?.name || "Telluric-Gaia Virtual Try-On"}
+              {product?.name || "Telluric-Gaia VTON Studio"}
             </p>
             <p className="truncate text-[10px] text-slate-400">
               {fitBadge} · {selectedSize} · {selectedColor}
@@ -336,7 +340,19 @@ export const TryOnStudioCore = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={() => setShowPoseOverlay((v) => !v)}
+            title="Stage 1: Toggle Pose Keypoints & Segmentation"
+            data-testid="tryon-pose-btn"
+            className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs transition ${
+              showPoseOverlay
+                ? "border-[#00F2FE] bg-[#00F2FE]/20 text-[#00F2FE]"
+                : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+            }`}
+          >
+            <Scan className="h-3.5 w-3.5" />
+          </button>
           <button
             onClick={() => setShowBefore((v) => !v)}
             title="Compare Before / After"
@@ -364,9 +380,11 @@ export const TryOnStudioCore = ({
           <button
             onClick={() => {
               setApiKeyDraft(geminiApiKey);
+              setEndpointDraft(openTryOnEndpoint);
+              setTokenDraft(openTryOnToken);
               setPanelTab((t) => (t === "settings" ? null : "settings"));
             }}
-            title="AI HD Settings"
+            title="VTON Engine Settings (OpenTryOn / IDM-VTON / Gemini)"
             data-testid="tryon-settings-btn"
             className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs transition ${
               panelTab === "settings"
@@ -387,15 +405,13 @@ export const TryOnStudioCore = ({
         </div>
       </div>
 
-      {/* ==================== SCROLLABLE STUDIO BODY ==================== */}
+      {/* SCROLLABLE STUDIO BODY */}
       <div className="flex-1 overflow-y-auto px-4 pb-4">
-        {/* MAIN FULL-BODY PREVIEW STAGE */}
         <div
           className={`relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-2xl bg-[#25282F] ${
             embedded ? "aspect-[2/3] max-h-[500px]" : "aspect-[2/3] max-h-[385px]"
           }`}
         >
-          {/* Live Webcam Capture Mode */}
           {cameraOpen ? (
             <div className="relative h-full w-full overflow-hidden rounded-2xl bg-black">
               <video
@@ -429,7 +445,6 @@ export const TryOnStudioCore = ({
             </div>
           ) : (
             <>
-              {/* Instant Studio Canvas (always rendered underneath) */}
               <canvas
                 ref={canvasRef}
                 className={`h-full w-full object-contain transition-opacity duration-200 ${
@@ -438,27 +453,24 @@ export const TryOnStudioCore = ({
                 data-testid="tryon-canvas"
               />
 
-              {/* Optional Photorealistic AI HD Output */}
               {aiImageUrl && !showBefore && (
                 <img
                   src={aiImageUrl}
-                  alt="AI HD Virtual Try-On"
+                  alt="Neural VTON Virtual Try-On"
                   className="h-full w-full object-contain"
                   data-testid="tryon-ai-image"
                 />
               )}
 
-              {/* Loading spinner while image or AI loads */}
               {(imageLoading || aiLoading) && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#25282F]/80 backdrop-blur-sm">
                   <Loader2 className="h-7 w-7 animate-spin text-[#A8C7FA]" />
                   <span className="text-xs font-medium text-slate-200">
-                    {aiLoading ? "Generating AI HD Try-On…" : "Loading Studio Model…"}
+                    {aiLoading ? "Running Neural VTON…" : "Loading Studio Model…"}
                   </span>
                 </div>
               )}
 
-              {/* Subtle neural-fit shimmer sweep on switch */}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={shimmerKey}
@@ -469,7 +481,6 @@ export const TryOnStudioCore = ({
                 />
               </AnimatePresence>
 
-              {/* Floating Before/After or AI HD pill badge */}
               <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5">
                 {showBefore && (
                   <span className="rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur">
@@ -478,7 +489,7 @@ export const TryOnStudioCore = ({
                 )}
                 {aiImageUrl && !showBefore && (
                   <span className="pointer-events-auto flex items-center gap-1 rounded-full bg-[#A8C7FA] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0F172A]">
-                    <Sparkles className="h-3 w-3" /> AI HD
+                    <Sparkles className="h-3 w-3" /> {vtonBackend === "opentryon" ? "OpenTryOn" : "AI HD"}
                     <button
                       onClick={() => setAiImageUrl(null)}
                       className="ml-1 rounded-full hover:bg-black/15"
@@ -490,7 +501,6 @@ export const TryOnStudioCore = ({
                 )}
               </div>
 
-              {/* Remove uploaded user photo button */}
               {sourceMode === "user" && userPhotoUrl && (
                 <button
                   onClick={clearUserPhoto}
@@ -504,7 +514,7 @@ export const TryOnStudioCore = ({
           )}
         </div>
 
-        {/* ==================== ADJUST FIT / AI SETTINGS DRAWERS ==================== */}
+        {/* ADJUST FIT / VTON ENGINE SETTINGS */}
         <AnimatePresence>
           {panelTab === "adjust" && (
             <motion.div
@@ -533,9 +543,7 @@ export const TryOnStudioCore = ({
                     max="1.25"
                     step="0.01"
                     value={adjustments.scale}
-                    onChange={(e) =>
-                      setAdjustments((a) => ({ ...a, scale: Number(e.target.value) }))
-                    }
+                    onChange={(e) => setAdjustments((a) => ({ ...a, scale: Number(e.target.value) }))}
                     className="w-full accent-[#A8C7FA]"
                   />
                 </label>
@@ -547,9 +555,7 @@ export const TryOnStudioCore = ({
                     max="1.22"
                     step="0.01"
                     value={adjustments.widthScale}
-                    onChange={(e) =>
-                      setAdjustments((a) => ({ ...a, widthScale: Number(e.target.value) }))
-                    }
+                    onChange={(e) => setAdjustments((a) => ({ ...a, widthScale: Number(e.target.value) }))}
                     className="w-full accent-[#A8C7FA]"
                   />
                 </label>
@@ -561,9 +567,7 @@ export const TryOnStudioCore = ({
                     max="45"
                     step="1"
                     value={adjustments.offsetY}
-                    onChange={(e) =>
-                      setAdjustments((a) => ({ ...a, offsetY: Number(e.target.value) }))
-                    }
+                    onChange={(e) => setAdjustments((a) => ({ ...a, offsetY: Number(e.target.value) }))}
                     className="w-full accent-[#A8C7FA]"
                   />
                 </label>
@@ -575,9 +579,7 @@ export const TryOnStudioCore = ({
                     max="40"
                     step="1"
                     value={adjustments.offsetX}
-                    onChange={(e) =>
-                      setAdjustments((a) => ({ ...a, offsetX: Number(e.target.value) }))
-                    }
+                    onChange={(e) => setAdjustments((a) => ({ ...a, offsetX: Number(e.target.value) }))}
                     className="w-full accent-[#A8C7FA]"
                   />
                 </label>
@@ -592,43 +594,106 @@ export const TryOnStudioCore = ({
               exit={{ opacity: 0, height: 0 }}
               className="mt-2 overflow-hidden rounded-2xl border border-white/10 bg-[#1B1E24] p-3.5"
             >
-              <div className="mb-1 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A8C7FA]">
-                  Optional Gemini AI HD Mode
+                  Stage 3 · VTON Engine
                 </span>
                 <button onClick={() => setPanelTab(null)} className="text-slate-400 hover:text-white">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <p className="mb-2 text-[11px] leading-relaxed text-slate-400">
-                Studio Canvas Try-On runs instantly in your browser with no API key. Add your own Gemini API key to unlock generative photorealistic AI HD Try-On (stored locally in your browser only).
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={apiKeyDraft}
-                  onChange={(e) => setApiKeyDraft(e.target.value)}
-                  placeholder="AIza..."
-                  className="flex-1 rounded-lg border border-white/15 bg-[#121418] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#A8C7FA]"
-                />
-                <button
-                  onClick={() => {
-                    saveGeminiApiKey(apiKeyDraft);
-                    setPanelTab(null);
-                    toast.success(
-                      apiKeyDraft.trim() ? "Gemini API key saved locally" : "API key cleared"
-                    );
-                  }}
-                  className="rounded-lg bg-[#A8C7FA] px-3 py-1.5 text-xs font-bold text-[#0F172A]"
-                >
-                  Save
-                </button>
+
+              <div className="mb-2.5 grid grid-cols-3 gap-1">
+                {[
+                  ["browser", "Browser"],
+                  ["opentryon", "OpenTryOn"],
+                  ["gemini", "Gemini HD"],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setVtonBackend(id)}
+                    className={`rounded-lg px-2 py-1.5 text-[10px] font-bold transition ${
+                      vtonBackend === id
+                        ? "bg-[#A8C7FA] text-[#0F172A]"
+                        : "bg-white/5 text-slate-300 hover:bg-white/10"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
+
+              {vtonBackend === "browser" && (
+                <p className="text-[10.5px] leading-relaxed text-slate-400">
+                  Instant client-side fitting runs locally with zero setup. Choose <strong>OpenTryOn</strong> to connect your self-hosted IDM-VTON / FASHN / CatVTON server, or <strong>Gemini HD</strong> for API try-on.
+                </p>
+              )}
+
+              {vtonBackend === "opentryon" && (
+                <div className="space-y-2">
+                  <p className="text-[10px] text-slate-400">
+                    Connect a self-hosted <code>tryonlabs/opentryon</code>, <code>ComfyUI-IDM-VTON</code>, or <code>FASHN</code> REST endpoint:
+                  </p>
+                  <input
+                    type="text"
+                    value={endpointDraft}
+                    onChange={(e) => setEndpointDraft(e.target.value)}
+                    placeholder="http://localhost:8000/tryon"
+                    className="w-full rounded-lg border border-white/15 bg-[#121418] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#A8C7FA]"
+                  />
+                  <input
+                    type="password"
+                    value={tokenDraft}
+                    onChange={(e) => setTokenDraft(e.target.value)}
+                    placeholder="Optional Bearer token"
+                    className="w-full rounded-lg border border-white/15 bg-[#121418] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#A8C7FA]"
+                  />
+                  <button
+                    onClick={() => {
+                      saveOpenTryOnConfig(endpointDraft, tokenDraft);
+                      setPanelTab(null);
+                      toast.success("OpenTryOn endpoint saved locally");
+                    }}
+                    className="w-full rounded-lg bg-[#A8C7FA] py-1.5 text-xs font-bold text-[#0F172A]"
+                  >
+                    Save Endpoint
+                  </button>
+                </div>
+              )}
+
+              {vtonBackend === "gemini" && (
+                <div className="space-y-2">
+                  <p className="text-[10px] text-slate-400">
+                    Stored only in your browser&apos;s local storage to invoke <code>gemini-2.5-flash-image</code>.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={apiKeyDraft}
+                      onChange={(e) => setApiKeyDraft(e.target.value)}
+                      placeholder="AIza..."
+                      className="flex-1 rounded-lg border border-white/15 bg-[#121418] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#A8C7FA]"
+                    />
+                    <button
+                      onClick={() => {
+                        saveGeminiApiKey(apiKeyDraft);
+                        setPanelTab(null);
+                        toast.success(
+                          apiKeyDraft.trim() ? "Gemini API key saved locally" : "API key cleared"
+                        );
+                      }}
+                      className="rounded-lg bg-[#A8C7FA] px-3 py-1.5 text-xs font-bold text-[#0F172A]"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* ==================== PRIMARY "Try on you" PILL CTA (Matches Screenshot) ==================== */}
+        {/* PRIMARY "Try on you" PILL CTA */}
         <div className="mt-3 flex items-center gap-2">
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -644,35 +709,26 @@ export const TryOnStudioCore = ({
             data-testid="tryon-webcam-btn"
             className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-slate-100 transition hover:bg-white/20"
           >
-            <Upload className="hidden" />
             <Camera className="h-4 w-4" />
           </button>
         </div>
 
-        {/* PRIVACY & AI NOTICE (Matches Screenshot) */}
         <p className="mt-2.5 px-2 text-center text-[10.5px] leading-snug text-slate-400">
           Only upload a photo of yourself.{" "}
-          <button
-            onClick={() => setShowPolicyModal(true)}
-            className="underline hover:text-slate-200"
-          >
-            Privacy &amp; AI policy
+          <button onClick={() => setShowPolicyModal(true)} className="underline hover:text-slate-200">
+            Privacy &amp; VTON policy
           </button>{" "}
-          applies. Studio Try-On runs locally in your browser; resulting AI images may include mistakes.{" "}
-          <button
-            onClick={() => setShowPolicyModal(true)}
-            className="underline hover:text-slate-200"
-          >
+          applies. Browser fitting runs locally; AI outputs may include mistakes.{" "}
+          <button onClick={() => setShowPolicyModal(true)} className="underline hover:text-slate-200">
             Learn more.
           </button>
         </p>
 
-        {/* ==================== BOTTOM CIRCULAR AVATAR SELECTOR (Matches Screenshot) ==================== */}
+        {/* BOTTOM CIRCULAR AVATAR SELECTOR */}
         <div
           className="mt-3.5 flex items-start justify-start gap-2.5 overflow-x-auto px-2 py-2"
           data-testid="tryon-avatar-carousel"
         >
-          {/* First Circle: "Try on you" */}
           <button
             onClick={() => {
               if (userPhotoUrl) {
@@ -705,7 +761,6 @@ export const TryOnStudioCore = ({
             <span className="text-[11px] font-medium text-white">Try on you</span>
           </button>
 
-          {/* Studio Model Circles: XS, M, XL */}
           {orderedModels.map((m) => {
             const active = sourceMode === "model" && selectedModelId === m.id;
             return (
@@ -717,7 +772,7 @@ export const TryOnStudioCore = ({
                 className="flex shrink-0 flex-col items-center gap-1.5"
               >
                 <div
-                  className={`flex h-14 w-14 mt-1 items-center justify-center overflow-hidden rounded-full bg-white/95 transition-all ${
+                  className={`mt-1 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white/95 transition-all ${
                     active
                       ? "ring-2 ring-[#A8C7FA] ring-offset-2 ring-offset-[#25282F]"
                       : "opacity-85 ring-1 ring-white/20 hover:opacity-100"
@@ -729,11 +784,7 @@ export const TryOnStudioCore = ({
                     className="h-full w-full object-cover object-top"
                   />
                 </div>
-                <span
-                  className={`text-[11px] font-medium ${
-                    active ? "text-[#A8C7FA]" : "text-slate-300"
-                  }`}
-                >
+                <span className={`text-[11px] font-medium ${active ? "text-[#A8C7FA]" : "text-slate-300"}`}>
                   {m.label}
                 </span>
               </button>
@@ -741,11 +792,10 @@ export const TryOnStudioCore = ({
           })}
         </div>
 
-        {/* ==================== COMPACT GARMENT CONTROLS (Size, Swatch, AI HD, Add to Cart) ==================== */}
+        {/* GARMENT CONTROLS */}
         {product && (
           <div className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-[#1B1E24] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {/* Size Pills */}
               <div className="flex flex-wrap items-center gap-1">
                 {(product.sizes || ["XS", "S", "M", "L", "XL"]).map((sz) => (
                   <button
@@ -763,7 +813,6 @@ export const TryOnStudioCore = ({
                 ))}
               </div>
 
-              {/* Fabric Color Swatches */}
               <div className="flex items-center gap-1.5">
                 {TRYON_SWATCHES.map((sw) => {
                   const active = selectedColor === sw.name;
@@ -800,22 +849,17 @@ export const TryOnStudioCore = ({
                 onClick={handleGenerateAI}
                 disabled={aiLoading}
                 data-testid="tryon-ai-hd-btn"
-                title={
-                  geminiApiKey
-                    ? "Generate photorealistic AI HD Try-On with Gemini"
-                    : "Configure Gemini API key for AI HD Try-On"
-                }
+                title="Run Stage 3 VTON Engine (OpenTryOn / IDM-VTON / Gemini HD)"
                 className="flex items-center gap-1.5 rounded-full border border-[#A8C7FA]/40 bg-[#A8C7FA]/10 px-3.5 py-2.5 text-[11px] font-semibold text-[#A8C7FA] transition hover:bg-[#A8C7FA]/20 disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>{geminiApiKey ? "AI HD" : "AI HD"}</span>
+                <span>{vtonBackend === "opentryon" ? "VTON" : "AI HD"}</span>
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* Simple Privacy & AI Policy Modal */}
       {showPolicyModal && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
@@ -829,18 +873,15 @@ export const TryOnStudioCore = ({
               <h3 className="text-sm font-bold uppercase tracking-wider text-white">
                 Privacy &amp; Virtual Try-On Policy
               </h3>
-              <button
-                onClick={() => setShowPolicyModal(false)}
-                className="text-slate-400 hover:text-white"
-              >
+              <button onClick={() => setShowPolicyModal(false)} className="text-slate-400 hover:text-white">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-300">
               <li>• Only upload a photo of yourself (or someone who gave explicit permission).</li>
-              <li>• <strong>Instant Studio Canvas mode</strong> runs 100% locally inside your browser — your photo never leaves your device.</li>
-              <li>• <strong>Optional Gemini AI HD mode</strong> sends your selected photo directly to Google&apos;s Gemini API using your own personal API key stored in local browser storage.</li>
-              <li>• Preview fit and draping are visual estimates; actual fabric fit may vary slightly by body shape.</li>
+              <li>• <strong>Instant Browser VTON</strong> runs 100% locally — your photo never leaves your device.</li>
+              <li>• <strong>Self-Hosted OpenTryOn / IDM-VTON / FASHN</strong> sends photos directly to the endpoint URL you configure.</li>
+              <li>• <strong>Gemini AI HD</strong> uses your own personal API key stored locally in your browser.</li>
             </ul>
             <button
               onClick={() => setShowPolicyModal(false)}

@@ -6,13 +6,18 @@ const TryOnContext = createContext(null);
 
 const KEY_USER_PHOTO = "tg_tryon_user_photo_v1";
 const KEY_GEMINI_API = "tg_tryon_gemini_key_v1";
+const KEY_VTON_BACKEND = "tg_vton_backend_v1";
+const KEY_OPENTRYON_URL = "tg_opentryon_url_v1";
+const KEY_OPENTRYON_TOKEN = "tg_opentryon_token_v1";
 
 export const TryOnProvider = ({ children }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [allProducts, setAllProducts] = useState(INITIAL_PRODUCTS);
   const [activeProduct, setActiveProduct] = useState(INITIAL_PRODUCTS[0]);
   const [selectedSize, setSelectedSize] = useState("M");
-  const [selectedColor, setSelectedColor] = useState(INITIAL_PRODUCTS[0]?.color_palette || "Obsidian Black");
+  const [selectedColor, setSelectedColor] = useState(
+    INITIAL_PRODUCTS[0]?.color_palette || "Obsidian Black"
+  );
   const [selectedModelId, setSelectedModelId] = useState("woman-m");
   const [sourceMode, setSourceMode] = useState("model"); // "model" | "user"
   const [userPhotoUrl, setUserPhotoUrlState] = useState(() => {
@@ -28,7 +33,28 @@ export const TryOnProvider = ({ children }) => {
     widthScale: 1,
     offsetX: 0,
     offsetY: 0,
-    opacity: 0.96,
+    opacity: 1.0,
+  });
+  const [vtonBackend, setVtonBackendState] = useState(() => {
+    try {
+      return localStorage.getItem(KEY_VTON_BACKEND) || "browser";
+    } catch {
+      return "browser";
+    }
+  });
+  const [openTryOnEndpoint, setOpenTryOnEndpointState] = useState(() => {
+    try {
+      return localStorage.getItem(KEY_OPENTRYON_URL) || "http://localhost:8000/tryon";
+    } catch {
+      return "http://localhost:8000/tryon";
+    }
+  });
+  const [openTryOnToken, setOpenTryOnTokenState] = useState(() => {
+    try {
+      return localStorage.getItem(KEY_OPENTRYON_TOKEN) || "";
+    } catch {
+      return "";
+    }
   });
   const [geminiApiKey, setGeminiApiKey] = useState(() => {
     try {
@@ -37,6 +63,7 @@ export const TryOnProvider = ({ children }) => {
       return "";
     }
   });
+  const [showPoseOverlay, setShowPoseOverlay] = useState(false);
   const [aiImageUrl, setAiImageUrl] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
@@ -82,9 +109,7 @@ export const TryOnProvider = ({ children }) => {
 
   const openTryOn = useCallback(
     (product = null, sizeOverride = null) => {
-      if (product) {
-        selectProduct(product, sizeOverride);
-      }
+      if (product) selectProduct(product, sizeOverride);
       setIsOpen(true);
     },
     [selectProduct]
@@ -101,9 +126,7 @@ export const TryOnProvider = ({ children }) => {
       if (dataUrl && dataUrl.length < 4_500_000) {
         localStorage.setItem(KEY_USER_PHOTO, dataUrl);
       }
-    } catch {
-      // Ignore storage quota errors silently
-    }
+    } catch {}
   }, []);
 
   const clearUserPhoto = useCallback(() => {
@@ -129,8 +152,27 @@ export const TryOnProvider = ({ children }) => {
       widthScale: 1,
       offsetX: 0,
       offsetY: 0,
-      opacity: 0.96,
+      opacity: 1.0,
     });
+  }, []);
+
+  const setVtonBackend = useCallback((backend) => {
+    setVtonBackendState(backend);
+    try {
+      localStorage.setItem(KEY_VTON_BACKEND, backend);
+    } catch {}
+  }, []);
+
+  const saveOpenTryOnConfig = useCallback((url, token = "") => {
+    const cleanUrl = (url || "").trim();
+    const cleanTok = (token || "").trim();
+    setOpenTryOnEndpointState(cleanUrl);
+    setOpenTryOnTokenState(cleanTok);
+    try {
+      localStorage.setItem(KEY_OPENTRYON_URL, cleanUrl);
+      if (cleanTok) localStorage.setItem(KEY_OPENTRYON_TOKEN, cleanTok);
+      else localStorage.removeItem(KEY_OPENTRYON_TOKEN);
+    } catch {}
   }, []);
 
   const saveGeminiApiKey = useCallback((key) => {
@@ -171,8 +213,15 @@ export const TryOnProvider = ({ children }) => {
         adjustments,
         setAdjustments,
         resetAdjustments,
+        vtonBackend,
+        setVtonBackend,
+        openTryOnEndpoint,
+        openTryOnToken,
+        saveOpenTryOnConfig,
         geminiApiKey,
         saveGeminiApiKey,
+        showPoseOverlay,
+        setShowPoseOverlay,
         aiImageUrl,
         setAiImageUrl,
         aiLoading,
