@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -12,10 +12,14 @@ import {
   RefreshCw,
   Layers,
   Eye,
+  Camera,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { CHAKRAS, INK_COLORS } from "../data/mockData";
 import { useCart } from "../context/CartContext";
+import { useTryOn } from "../context/TryOnContext";
+import { TryOnStudioCore } from "../components/TryOnStudioCore";
+import { renderTryOnCanvas } from "../lib/tryOnEngine";
 import { Button } from "../components/ui/button";
 
 const DESIGN_MOTIFS = [
@@ -38,6 +42,14 @@ export default function FittingRoom() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const {
+    activeModel,
+    sourceMode,
+    userPhotoUrl,
+    userLandmarks,
+    selectedColor,
+    selectProduct: syncTryOnProduct,
+  } = useTryOn();
 
   const [products, setProducts] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -64,19 +76,64 @@ export default function FittingRoom() {
 
   // 3D Picture upload & interactive 3D rotation
   const [uploaded3DPhoto, setUploaded3DPhoto] = useState(null);
-  const [viewMode, setViewMode] = useState("lotus"); // "lotus" | "3d-photo"
+  const [viewMode, setViewMode] = useState("tryon"); // "tryon" | "lotus" | "3d-photo"
   const [tiltAngle, setTiltAngle] = useState(0);
   const [garmentScale, setGarmentScale] = useState(100);
   const [garmentOffsetY, setGarmentOffsetY] = useState(0);
+  const threeDCanvasRef = useRef(null);
 
   useEffect(() => {
     api.get("/products").then((r) => {
       setProducts(r.data);
       const paramId = params.get("product");
       const found = r.data.find((p) => p.id === paramId) || r.data[0];
-      if (found) setSelectedProduct(found);
+      if (found) {
+        setSelectedProduct(found);
+        syncTryOnProduct(found);
+      }
     });
-  }, [params]);
+  }, [params, syncTryOnProduct]);
+
+  // Render live composited canvas for the 3D Perspective Studio tab
+  useEffect(() => {
+    if (viewMode !== "3d-photo" || !threeDCanvasRef.current || !selectedProduct) return;
+    const src = uploaded3DPhoto || (sourceMode === "user" && userPhotoUrl ? userPhotoUrl : activeModel.image);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      renderTryOnCanvas(threeDCanvasRef.current, {
+        image: img,
+        landmarks: uploaded3DPhoto ? null : sourceMode === "user" ? userLandmarks : activeModel.landmarks,
+        product: selectedProduct,
+        selectedSize,
+        modelSizeLabel: sourceMode === "user" ? "M" : activeModel.label,
+        colorName: selectedColor,
+        adjustments: {
+          scale: garmentScale / 100,
+          offsetY: garmentOffsetY,
+        },
+        customMotif: selectedMotif,
+        customInks: selectedInks,
+        customText,
+      });
+    };
+    img.src = src;
+  }, [
+    viewMode,
+    uploaded3DPhoto,
+    sourceMode,
+    userPhotoUrl,
+    userLandmarks,
+    activeModel,
+    selectedProduct,
+    selectedSize,
+    selectedColor,
+    garmentScale,
+    garmentOffsetY,
+    selectedMotif,
+    selectedInks,
+    customText,
+  ]);
 
   // Automatically synchronize chakra fill progression as user customizes
   useEffect(() => {
@@ -178,6 +235,17 @@ export default function FittingRoom() {
         {/* View switcher */}
         <div className="flex flex-wrap gap-2">
           <button
+            onClick={() => setViewMode("tryon")}
+            data-testid="view-mode-tryon"
+            className={`flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors ${
+              viewMode === "tryon"
+                ? "border-[#A8C7FA] bg-[#A8C7FA] text-[#0F172A]"
+                : "border-[#1E2330] bg-[#0F1117] text-slate-300"
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" /> Try on you Studio
+          </button>
+          <button
             onClick={() => setViewMode("lotus")}
             data-testid="view-mode-lotus"
             className={`flex items-center gap-2 rounded-md border px-4 py-2.5 font-mono text-xs uppercase tracking-mono transition-colors ${
@@ -186,7 +254,7 @@ export default function FittingRoom() {
                 : "border-[#1E2330] bg-[#0F1117] text-slate-300"
             }`}
           >
-            <Eye className="h-3.5 w-3.5" /> Lotus &amp; Chakras View
+            <Eye className="h-3.5 w-3.5" /> Lotus &amp; Chakras
           </button>
           <button
             onClick={() => setViewMode("3d-photo")}
@@ -197,14 +265,25 @@ export default function FittingRoom() {
                 : "border-[#1E2330] bg-[#0F1117] text-slate-300"
             }`}
           >
-            <Rotate3D className="h-3.5 w-3.5" /> 3D Picture Try-On
+            <Rotate3D className="h-3.5 w-3.5" /> 3D Perspective
           </button>
         </div>
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* ==================== LEFT/CENTER: LOTUS CHAKRA & 3D TRY-ON STAGE ==================== */}
+        {/* ==================== LEFT/CENTER: VIRTUAL TRY-ON, LOTUS CHAKRA & 3D STAGE ==================== */}
         <div className="lg:col-span-7">
+          {viewMode === "tryon" ? (
+            <div className="sticky top-24">
+              <TryOnStudioCore
+                embedded
+                productOverride={selectedProduct}
+                customMotif={selectedMotif}
+                customInks={selectedInks}
+                customText={customText}
+              />
+            </div>
+          ) : (
           <div className="sticky top-24 overflow-hidden rounded-2xl border border-[#1E2330] bg-[#0B0E17] p-6">
             {/* Top Status Bar */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2330] pb-3">
@@ -466,10 +545,10 @@ export default function FittingRoom() {
                     )}
                   </div>
                 ) : (
-                  /* ==================== 3D PICTURE UPLOAD & LIVE OUTFIT OVERLAY VIEW ==================== */
+                  /* ==================== 3D PICTURE UPLOAD & COMPOSITED CANVAS VIEW ==================== */
                   <div className="flex w-full flex-col items-center" data-testid="3d-tryon-stage">
                     <div
-                      className="relative flex aspect-[3/4] w-full max-w-[320px] items-center justify-center overflow-hidden rounded-xl border border-[#2A3245] bg-[#0B0E17]"
+                      className="relative flex aspect-[2/3] w-full max-w-[320px] items-center justify-center overflow-hidden rounded-xl border border-[#2A3245] bg-[#25282F]"
                       style={{ perspective: "900px" }}
                     >
                       <div
@@ -479,44 +558,11 @@ export default function FittingRoom() {
                           transformStyle: "preserve-3d",
                         }}
                       >
-                        {uploaded3DPhoto ? (
-                          <img
-                            src={uploaded3DPhoto}
-                            alt="Uploaded 3D Model"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
-                            <Rotate3D className="h-10 w-10 text-[color:var(--thermo)]" />
-                            <p className="mt-3 text-sm font-medium text-slate-200">
-                              Upload Your 3D Picture / Full-Body Photo
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              See yourself changing between different Bamboo &amp; Hemp outfits in interactive 3D perspective.
-                            </p>
-                          </div>
-                        )}
-
-                        {/* Garment + 3-Color Ink Overlay on 3D Photo */}
-                        {selectedProduct && (
-                          <div
-                            className="pointer-events-none absolute inset-x-0 top-1/4 flex flex-col items-center justify-center"
-                            style={{
-                              transform: `translateY(${garmentOffsetY}px) scale(${garmentScale / 100})`,
-                            }}
-                          >
-                            <div className="relative h-48 w-40 overflow-hidden rounded-xl border-2 border-[color:var(--thermo)]/60 shadow-2xl">
-                              <img
-                                src={selectedProduct.images?.[0]}
-                                alt={selectedProduct.name}
-                                className="h-full w-full object-cover opacity-90"
-                              />
-                              <div className="absolute inset-x-0 bottom-0 bg-[#07080C]/85 px-2 py-1 text-center font-mono text-[9px] uppercase text-[color:var(--thermo)]">
-                                {selectedProduct.name}
-                              </div>
-                            </div>
-                          </div>
-                        )}
+                        <canvas
+                          ref={threeDCanvasRef}
+                          className="h-full w-full object-contain"
+                          data-testid="3d-tryon-canvas"
+                        />
                       </div>
                     </div>
 
@@ -677,6 +723,7 @@ export default function FittingRoom() {
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* ==================== RIGHT COLUMN: GARMENT SELECTOR + MAX 3-COLOR INK STUDIO ==================== */}
@@ -710,7 +757,10 @@ export default function FittingRoom() {
                 return (
                   <button
                     key={p.id}
-                    onClick={() => setSelectedProduct(p)}
+                    onClick={() => {
+                      setSelectedProduct(p);
+                      syncTryOnProduct(p);
+                    }}
                     data-testid={`garment-${p.id}`}
                     className={`group overflow-hidden rounded-lg border text-left transition-all ${
                       active

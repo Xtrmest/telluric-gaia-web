@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { TempProvider } from "./context/TempContext";
 import { WishlistProvider } from "./context/WishlistContext";
+import { TryOnProvider } from "./context/TryOnContext";
 import { Layout } from "./components/Layout";
 import { AuthCallback } from "./components/AuthCallback";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -169,18 +170,20 @@ function App() {
           <TempProvider>
             <CartProvider>
               <WishlistProvider>
-                <AppRouter />
-                <Toaster
-                  theme="dark"
-                  position="bottom-right"
-                  toastOptions={{
-                    style: {
-                      background: "#0F1117",
-                      border: "1px solid #1E2330",
-                      color: "#F1F5F9",
-                    },
-                  }}
-                />
+                <TryOnProvider>
+                  <AppRouter />
+                  <Toaster
+                    theme="dark"
+                    position="bottom-right"
+                    toastOptions={{
+                      style: {
+                        background: "#0F1117",
+                        border: "1px solid #1E2330",
+                        color: "#F1F5F9",
+                      },
+                    }}
+                  />
+                </TryOnProvider>
               </WishlistProvider>
             </CartProvider>
           </TempProvider>

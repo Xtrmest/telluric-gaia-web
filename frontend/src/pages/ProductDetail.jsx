@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { Leaf, ArrowLeft, Check, Loader2, ShoppingBag, Heart, Sparkles } from "lucide-react";
+import { Leaf, ArrowLeft, Check, Loader2, ShoppingBag, Heart, Sparkles, Camera } from "lucide-react";
 import { api } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useTemp } from "../context/TempContext";
+import { useTryOn } from "../context/TryOnContext";
 import { Button } from "../components/ui/button";
 import {
   Tabs,
@@ -26,6 +27,7 @@ export default function ProductDetail() {
   const { addItem } = useCart();
   const { isSaved, toggle } = useWishlist();
   const { accent } = useTemp();
+  const { openTryOn } = useTryOn();
   const [product, setProduct] = useState(null);
   const [notFound, setNotFound] = useState(false);
   const [activeImg, setActiveImg] = useState(0);
@@ -168,16 +170,25 @@ export default function ProductDetail() {
             </button>
           </div>
 
-          <Button
-            asChild
-            variant="outline"
-            data-testid="try-on-btn"
-            className="mt-3 w-full border-[color:var(--thermo)] bg-transparent py-5 font-mono text-xs font-bold uppercase tracking-mono text-[color:var(--thermo)] hover:bg-[var(--thermo-soft)]"
-          >
-            <Link to={`/fitting-room?product=${product.id}`}>
-              <Sparkles className="mr-2 h-4 w-4" /> Try It On · Virtual Fitting Room
-            </Link>
-          </Button>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Button
+              onClick={() => openTryOn(product, size)}
+              data-testid="try-on-btn"
+              className="w-full rounded-full bg-[#A8C7FA] py-5 text-xs font-bold text-[#0F172A] hover:bg-[#BFD6FC]"
+            >
+              <Camera className="mr-2 h-4 w-4" /> Try on you
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              data-testid="lotus-studio-btn"
+              className="w-full rounded-full border-[#2A3245] bg-transparent py-5 font-mono text-[10px] font-bold uppercase tracking-mono text-slate-200 hover:border-[color:var(--thermo)] hover:text-[color:var(--thermo)]"
+            >
+              <Link to={`/fitting-room?product=${product.id}`}>
+                <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Lotus 7-Chakra
+              </Link>
+            </Button>
+          </div>
 
           {/* Tech pack tabs */}
           <Tabs defaultValue="composition" className="mt-8">

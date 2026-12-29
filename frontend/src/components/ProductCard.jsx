@@ -1,18 +1,26 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Leaf, Plus, Heart } from "lucide-react";
+import { Leaf, Plus, Heart, Camera } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
+import { useTryOn } from "../context/TryOnContext";
 
 export const ProductCard = ({ product, index = 0 }) => {
   const { addItem } = useCart();
   const { isSaved, toggle } = useWishlist();
+  const { openTryOn } = useTryOn();
   const saved = isSaved(product.id);
 
   const quickAdd = (e) => {
     e.preventDefault();
     e.stopPropagation();
     addItem(product, "M", product.color_palette, 1);
+  };
+
+  const quickTryOn = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openTryOn(product);
   };
 
   const toggleSave = (e) => {
@@ -71,6 +79,16 @@ export const ProductCard = ({ product, index = 0 }) => {
             }`}
           >
             <Heart className="h-3.5 w-3.5" fill={saved ? "currentColor" : "none"} />
+          </button>
+
+          <button
+            onClick={quickTryOn}
+            data-testid={`tryon-card-${product.id}`}
+            className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-[#A8C7FA] px-3 py-1.5 text-[11px] font-semibold text-[#0F172A] shadow-lg transition-all duration-200 hover:bg-[#BFD6FC]"
+            aria-label={`Try on ${product.name}`}
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span>Try on</span>
           </button>
 
           <button

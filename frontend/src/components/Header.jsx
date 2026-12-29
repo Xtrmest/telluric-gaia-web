@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShoppingBag, Menu, X, User, LogOut, LayoutDashboard, Search, Heart } from "lucide-react";
+import { ShoppingBag, Menu, X, User, LogOut, LayoutDashboard, Search, Heart, Camera } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useAuth } from "../context/AuthContext";
+import { useTryOn } from "../context/TryOnContext";
 import { AuthModal } from "./AuthModal";
 import {
   DropdownMenu,
@@ -27,6 +28,7 @@ export const Header = () => {
   const { count, setOpen } = useCart();
   const { count: wishCount } = useWishlist();
   const { user, logout } = useAuth();
+  const { openTryOn } = useTryOn();
   const [authOpen, setAuthOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
@@ -76,6 +78,15 @@ export const Header = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => openTryOn()}
+              title="Open Try on you Studio"
+              data-testid="nav-tryon-button"
+              className="flex h-9 items-center gap-1.5 rounded-full border border-[#A8C7FA]/50 bg-[#A8C7FA]/15 px-3 text-[11px] font-semibold text-[#A8C7FA] transition-colors hover:bg-[#A8C7FA] hover:text-[#0F172A]"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Try on</span>
+            </button>
             <Link
               to="/wishlist"
               data-testid="nav-wishlist-button"
